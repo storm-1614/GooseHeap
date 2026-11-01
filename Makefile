@@ -11,8 +11,8 @@ AVRDUDE = avrdude
 
 CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra
 
-SRC = main.c uart/uart.c timer/timer.c task/task.c shell/shell.c kernel/port.c
-HEADERS = include/bool.h uart/uart.h timer/timer.h task/task.h shell/shell.h kernel/port.h
+SRC = main.c uart/uart.c timer/timer.c task/task.c shell/shell.c kernel/port.c arduino/gpio.c arduino/wiring.c
+HEADERS = include/bool.h uart/uart.h timer/timer.h task/task.h shell/shell.h kernel/port.h arduino/gpio.h arduino/wiring.h
 ELF = $(TARGET).elf
 HEX = $(TARGET).hex
 

@@ -148,9 +148,6 @@ void cmd_ps(void)
             break;
         }
 
-        if (running)
-            snapshot.sp = SP;
-
         uart_puts(snapshot.name);
         uart_putc('\t');
         if (running)

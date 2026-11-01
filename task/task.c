@@ -4,6 +4,8 @@
 
 #include "../timer/timer.h"
 #include "../uart/uart.h"
+#include "../arduino/gpio.h"
+#include "../arduino/wiring.h"
 
 #include "task.h"
 
@@ -195,9 +197,9 @@ void task1_func(void)
 
     while (1)
     {
-        PORTB |= (1 << PB5);
+        digitalWrite(13, HIGH);
 
-        os_sleep(500);
+        delay(500);
         //        os_yield();
     }
 }
@@ -209,8 +211,8 @@ void task2_func(void)
 
     while (1)
     {
-        PORTB &= ~(1 << PB5);
-        os_sleep(1000);
+        digitalWrite(13, LOW);
+        delay(1000);
         //        os_yield();
     }
 }
