@@ -1,9 +1,11 @@
-#include <avr/io.h>
-
 #include "port.h"
+#include "drivers/adc/adc.h"
+#include "drivers/gpio/gpio.h"
+#include "drivers/pwm/pwm.h"
 
 void port_init(void)
 {
-    // 将 PB5 设置为输出
-    DDRB |= (1 << PB5);
+    gpio_mode(13, GPIO_OUTPUT);
+    adc_init();
+    pwm_init();
 }

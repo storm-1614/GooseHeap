@@ -1,27 +1,31 @@
 #include "wiring.h"
-#include "../task/task.h"
-#include "../timer/timer.h"
-#include <util/atomic.h>
+#include "task/task.h"
+#include "timer/timer.h"
 
-/* 获得系统运行时间
- * 返回系统 tick 中断计数
-/*/
+// GooseHeap 已在调度前完成外设初始化。
+void init(void) {}
+
 uint32_t millis(void)
 {
-    uint32_t now;
-
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        now = tick;
-    }
-
-    return now;
+    return timer_millis();
 }
 
-/* 阻塞当前任务
- * 通过 os_sleep() 让出 CPU
- */
+uint32_t micros(void)
+{
+    return timer_micros();
+}
+
 void delay(uint32_t ms)
 {
     os_sleep(ms);
+}
+
+void delayMicroseconds(unsigned int us)
+{
+    timer_delay_us(us);
+}
+
+void yield(void)
+{
+    os_yield();
 }

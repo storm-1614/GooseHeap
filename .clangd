@@ -1,7 +1,40 @@
+# 无编译数据库时，clangd 以当前源文件所在目录为工作目录。
 CompileFlags:
   Add:
     - --target=avr
     - -mmcu=atmega328p
     - -DF_CPU=16000000UL
+    - -Os
+    # clangd 缺少 avr-gcc 的延时内建函数，让 avr-libc 选择兼容实现。
+    - -D__DELAY_BACKWARD_COMPATIBLE__
     - -isystem
     - /usr/avr/include
+    - -I/data/project/GooseHeap
+    - -I/data/project/GooseHeap/arduino
+    - -I/data/project/GooseHeap/arduino/core
+    - -I/data/project/GooseHeap/libraries
+    - -DGOOSE_ARDUINO
+    - -DGOOSE_SHELL
+    - -DGOOSE_TIMER1_PWM
+    - '-DAPP_NAME="EchoNest"'
+    - -DARDUINO=10819
+    - -DARDUINO_ARCH_AVR
+    - -DARDUINO_AVR_UNO
+
+---
+If:
+  PathMatch: .*\.ino
+CompileFlags:
+  Add: [-xc++, -std=gnu++11, -include, Arduino.h]
+
+---
+If:
+  PathMatch: ['.*\.cpp', '(arduino|libraries|drivers/soft_uart)/.*\.h']
+CompileFlags:
+  Add: [-xc++, -std=gnu++11]
+
+---
+If:
+  PathMatch: arduino/core/WCharacter\.h
+CompileFlags:
+  Add: [-include, Arduino.h]

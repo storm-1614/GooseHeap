@@ -3,9 +3,6 @@
 #include <util/atomic.h>
 
 #include "../timer/timer.h"
-#include "../uart/uart.h"
-#include "../arduino/gpio.h"
-#include "../arduino/wiring.h"
 
 #include "task.h"
 
@@ -14,16 +11,7 @@ static uint8_t task_count = 0;
 static uint8_t current_task_index = 0;
 
 Task *current_task;
-// 创建两个任务
-Task task1;
-Task task2;
-Task shell_task;
-
 Task idle_task;
-
-uint8_t task1_stack[TASK_STACK_SIZE];
-uint8_t task2_stack[TASK_STACK_SIZE];
-uint8_t shell_task_stack[TASK_STACK_SIZE];
 uint8_t idle_task_stack[TASK_STACK_SIZE];
 
 // 入栈
@@ -67,6 +55,8 @@ void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size
 
     if (task_count < MAX_TASK)
     {
+        if (task_count == 0)
+            current_task = task;
         task_table[task_count++] = task;
     }
 }
@@ -77,15 +67,15 @@ __attribute__((naked, noreturn)) void os_start_first(void)
         // 关闭中断
         "cli\n\t"
 
-        // task1.sp
-        // task1        SP low
-        // task1 + 1    SP high
-        "lds r26, task1\n\t"
-        "lds r27, task1+1\n\t"
+        // 从调度器选定的首个任务读取 sp，Task 的首字段必须是 sp。
+        "lds r26, current_task\n\t"
+        "lds r27, current_task+1\n\t"
+        "ld r24, X+\n\t"
+        "ld r25, X\n\t"
 
-        // CPU SP = task1.sp
-        "out __SP_H__, r27\n\t"
-        "out __SP_L__, r26\n\t"
+        // CPU SP = current_task->sp
+        "out __SP_H__, r25\n\t"
+        "out __SP_L__, r24\n\t"
 
         // 恢复寄存器
         "pop r31\n\t"
@@ -187,34 +177,6 @@ __attribute__((noinline)) void schedule_next(void)
 __attribute__((naked, noinline)) void os_yield(void)
 {
     asm volatile(SAVE_CONTEXT("") "call schedule_next\n\t" RESTORE_CONTEXT() "reti\n\t");
-}
-
-void task1_func(void)
-{
-    sei();
-
-    uart_puts("task1 running\r\n");
-
-    while (1)
-    {
-        digitalWrite(13, HIGH);
-
-        delay(500);
-        //        os_yield();
-    }
-}
-void task2_func(void)
-{
-    sei();
-
-    uart_puts("task1 running\r\n");
-
-    while (1)
-    {
-        digitalWrite(13, LOW);
-        delay(1000);
-        //        os_yield();
-    }
 }
 
 void task_wake_expired(uint32_t now)

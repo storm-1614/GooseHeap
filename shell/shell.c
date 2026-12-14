@@ -13,8 +13,13 @@
 
 #include "../task/task.h"
 #include "../timer/timer.h"
-#include "../uart/uart.h"
+#include "drivers/uart/uart.h"
+#include "drivers/gpio/gpio.h"
+#include <avr/pgmspace.h>
 #include "shell.h"
+#ifdef GOOSE_SHELL
+#include "console/console.h"
+#endif
 
 #define CMD_SIZE 32
 #define MAX_ARG_SIZE 8
@@ -22,122 +27,126 @@
 char cmd_buffer[CMD_SIZE];
 uint8_t cmd_index = 0;
 
+// 提示字符串放在 Flash，给其他任务留出 SRAM。
+static void shell_print_flash(PGM_P text)
+{
+    char c;
+    while ((c = pgm_read_byte(text++)))
+        uart_putc(c);
+}
+#define shell_print(text) shell_print_flash(PSTR(text))
+
 void shell_init()
 {
-    uart_puts("Shell initing...\r\n");
-    uart_puts("GooseHeap Shell\r\n");
-    uart_puts("> ");
+    shell_print("Shell initing...\r\n");
+    shell_print("GooseHeap Shell\r\n");
+    shell_print("> ");
 }
 
 void cmd_help(void)
 {
-    uart_puts("commands:\r\n");
-    uart_puts("help\r\n");
-    uart_puts("led on\r\n");
-    uart_puts("led off\r\n");
-    uart_puts("tick\r\n");
-    uart_puts("uptime\r\n");
-    uart_puts("sp\r\n");
-    uart_puts("stack\r\n");
-    uart_puts("ps\r\n");
+    shell_print("commands:\r\n");
+    shell_print("help\r\n");
+    shell_print("led on\r\n");
+    shell_print("led off\r\n");
+    shell_print("tick\r\n");
+    shell_print("uptime\r\n");
+    shell_print("sp\r\n");
+    shell_print("stack\r\n");
+    shell_print("ps\r\n");
+#ifdef GOOSE_SHELL
+    shell_print("ent  (" APP_NAME ", Alt+E to exit)\r\n");
+#endif
 }
 
 void cmd_led(uint8_t argc, char **argv)
 {
     if (argc != 1)
     {
-        uart_puts("usage: led <on|off>\r\n");
+        shell_print("usage: led <on|off>\r\n");
         return;
     }
 
     if (strcmp(argv[0], "on") == 0)
     {
-        PORTB |= (1 << PB5);
-        uart_puts("LED ON\r\n");
+        gpio_write(13, GPIO_HIGH);
+        shell_print("LED ON\r\n");
     }
     else if (strcmp(argv[0], "off") == 0)
     {
-        PORTB &= ~(1 << PB5);
-        uart_puts("LED OFF\r\n");
+        gpio_write(13, GPIO_LOW);
+        shell_print("LED OFF\r\n");
     }
     else
     {
-        uart_puts("unknown command\r\n");
-        uart_puts("usage: led <on|off>\r\n");
+        shell_print("unknown command\r\n");
+        shell_print("usage: led <on|off>\r\n");
     }
 }
 
 void cmd_tick(void)
 {
-    uint32_t snapshot;
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        snapshot = tick;
-    }
-    uart_puts("tick = ");
+    uint32_t snapshot = timer_millis();
+    shell_print("tick = ");
     uart_put_u32(snapshot);
-    uart_puts("\r\n");
+    shell_print("\r\n");
 }
 
 void cmd_uptime(void)
 {
-    uint32_t snapshot;
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        snapshot = tick;
-    }
-    uart_puts("uptime = ");
+    uint32_t snapshot = timer_millis();
+    shell_print("uptime = ");
     uart_put_u32(snapshot);
-    uart_puts(" ms\r\n");
+    shell_print(" ms\r\n");
 }
 
 void cmd_sp(void)
 {
     uint16_t sp = SP;
 
-    uart_puts("SP = ");
+    shell_print("SP = ");
     uart_put_hex16(sp);
-    uart_puts("\r\n");
+    shell_print("\r\n");
 }
 
 __attribute__((noinline)) void bar(void)
 {
     uint16_t sp = SP;
 
-    uart_puts("bar:   ");
+    shell_print("bar:   ");
     uart_put_hex16(sp);
-    uart_puts("\r\n");
+    shell_print("\r\n");
 }
 
 __attribute__((noinline)) void foo(void)
 {
     uint16_t sp = SP;
 
-    uart_puts("foo:   ");
+    shell_print("foo:   ");
     uart_put_hex16(sp);
-    uart_puts("\r\n");
+    shell_print("\r\n");
 
     bar();
 
-    uart_puts("bar returned\r\n");
+    shell_print("bar returned\r\n");
 }
 
 void cmd_stack(void)
 {
     uint16_t sp = SP;
 
-    uart_puts("cmd:  ");
+    shell_print("cmd:  ");
     uart_put_hex16(sp);
-    uart_puts("\r\n");
+    shell_print("\r\n");
 
     foo();
 
-    uart_puts("foo returned\r\n");
+    shell_print("foo returned\r\n");
 }
 
 void cmd_ps(void)
 {
-    uart_puts("NAME\tSTATE\tREMAIN\tSP\r\n");
+    shell_print("NAME\tSTATE\tREMAIN\tSP\r\n");
     for (uint8_t i = 0; i < MAX_TASK; i++)
     {
         Task snapshot;
@@ -152,24 +161,24 @@ void cmd_ps(void)
         uart_putc('\t');
         if (running)
         {
-            uart_puts("RUNNING\t");
+            shell_print("RUNNING\t");
         }
         else if (snapshot.state == TASK_READY)
         {
-            uart_puts("READY\t");
+            shell_print("READY\t");
         }
         else if (snapshot.state == TASK_BLOCKED)
         {
-            uart_puts("BLOCKED\t");
+            shell_print("BLOCKED\t");
         }
         else
         {
-            uart_puts("FAIL\t");
+            shell_print("FAIL\t");
         }
         uart_put_u32(remaining);
         uart_putc('\t');
         uart_put_hex16(snapshot.sp);
-        uart_puts("\r\n");
+        shell_print("\r\n");
     }
 }
 
@@ -226,6 +235,13 @@ void shell_execute(char *cmd)
     {
         cmd_help();
     }
+#ifdef GOOSE_SHELL
+    else if (strcmp(arg[0], "ent") == 0)
+    {
+        shell_print("[" APP_NAME "] Alt+E to exit\r\n");
+        console_enter();
+    }
+#endif
     else if (strcmp(arg[0], "led") == 0)
     {
         cmd_led(argc - 1, arg + 1);
@@ -252,7 +268,7 @@ void shell_execute(char *cmd)
     }
     else
     {
-        uart_puts("unknown command\r\n");
+        shell_print("unknown command\r\n");
     }
 }
 
@@ -264,19 +280,21 @@ void shell_input(char c)
         if (cmd_index > 0)
         {
             cmd_index--;
-            uart_puts("\b \b");
+            shell_print("\b \b");
         }
     }
-    else if (c == '\r')
+    else if (c == '\r' || (c == '\n' && cmd_index))
     {
         cmd_buffer[cmd_index] = '\0';
 
-        uart_puts("\r\n");
+        shell_print("\r\n");
         shell_execute(cmd_buffer);
 
         cmd_index = 0;
-
-        uart_puts("> ");
+#ifdef GOOSE_SHELL
+        if (console_attached()) return;
+#endif
+        shell_print("> ");
     }
     else if (c == '\n')
     {
@@ -294,18 +312,23 @@ void shell_input(char c)
 
 void shell_task_func(void)
 {
-    sei();
-    shell_init();
-
     while (1)
     {
         char c;
 
         if (uart_try_getc(&c))
         {
+#ifdef GOOSE_SHELL
+            if (console_attached())
+            {
+                if (!console_route(c))
+                    shell_print("\r\n> ");
+                continue;
+            }
+#endif
             shell_input(c);
         }
-
-        //        os_yield();
+        else
+            os_sleep(2);
     }
 }

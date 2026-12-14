@@ -1,43 +1,94 @@
-TARGET = main
+MAKEFLAGS += -r
 MCU = atmega328p
 F_CPU = 16000000UL
 PORT = /dev/ttyUSB0
 BAUD = 115200
+DEFAULT_SKETCH = application/EchoNest/EchoNest.cpp
+SKETCH = $(DEFAULT_SKETCH)
+MODE = uno
+ifneq ($(MODE),uno)
+ifneq ($(MODE),shell)
+$(error MODE must be uno or shell)
+endif
+endif
+ifneq ($(SKETCH),$(DEFAULT_SKETCH))
+APP_DIR = /$(basename $(notdir $(SKETCH)))
+endif
+BUILD = build/$(MODE)$(APP_DIR)
 
 CC = avr-gcc
-OBJCOPY = avr-objcopy
-SIZE = avr-size
-AVRDUDE = avrdude
+CXX = avr-g++
+FLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -g -I. \
+        -ffunction-sections -fdata-sections -MMD -MP
+CXXFLAGS = $(FLAGS) -std=gnu++11 -fno-exceptions -fno-rtti
+C_SRC = main.c timer/timer.c task/task.c kernel/port.c $(wildcard drivers/*/*.c)
 
-CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra
+ifeq ($(MODE),shell)
+C_SRC += shell/shell.c application/demo.c
+else
+APP_NAME = $(basename $(notdir $(SKETCH)))
+FLAGS += -Iarduino -Iarduino/core -Ilibraries -DGOOSE_ARDUINO -DAPP_NAME='"$(APP_NAME)"' \
+         -DARDUINO=10819 -DARDUINO_ARCH_AVR -DARDUINO_AVR_UNO
+C_SRC += $(wildcard arduino/*.c arduino/core/*.c)
+ASM_OBJ = $(BUILD)/arduino/core/wiring_pulse_asm.o
+CPP_SRC = $(wildcard drivers/*/*.cpp arduino/*.cpp arduino/core/*.cpp libraries/*.cpp)
+ifeq ($(suffix $(SKETCH)),.ino)
+INO_OBJ = $(BUILD)/application.o
+else
+CPP_SRC += $(SKETCH)
+endif
+ifeq ($(SKETCH),$(DEFAULT_SKETCH))
+FLAGS += -DGOOSE_SHELL
+C_SRC += shell/shell.c console/console.c
+endif
+FLAGS += -DGOOSE_TIMER1_PWM
+endif
 
-SRC = main.c uart/uart.c timer/timer.c task/task.c shell/shell.c kernel/port.c arduino/gpio.c arduino/wiring.c
-HEADERS = include/bool.h uart/uart.h timer/timer.h task/task.h shell/shell.h kernel/port.h arduino/gpio.h arduino/wiring.h
-ELF = $(TARGET).elf
-HEX = $(TARGET).hex
+OBJ = $(addprefix $(BUILD)/,$(C_SRC:.c=.o) $(CPP_SRC:.cpp=.o)) $(INO_OBJ) $(ASM_OBJ)
+ELF = $(BUILD)/main.elf
 
-.PHONY: all flash clean size
+.PHONY: all firmware shell flash size clean
+all: main.hex
+.PHONY: FORCE main.elf
+FORCE:
+firmware: $(ELF)
 
-all: $(HEX)
+$(BUILD)/arduino/core/wiring_pulse_asm.o: arduino/core/wiring_pulse.S Makefile
+	@mkdir -p $(@D)
+	$(CC) $(FLAGS) -c $< -o $@
 
-$(ELF): $(SRC) $(HEADERS)
-	$(CC) $(CFLAGS) $(SRC) -o $@
+$(BUILD)/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(FLAGS) -c $< -o $@
 
-$(HEX): $(ELF)
-	$(OBJCOPY) -O ihex -R .eeprom $< $@
-	$(SIZE) --mcu=$(MCU) -C $(ELF)
+$(BUILD)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-flash: $(HEX)
-	$(AVRDUDE) \
-		-p $(MCU) \
-		-c arduino \
-		-P $(PORT) \
-		-b $(BAUD) \
-		-D \
-		-U flash:w:$(HEX):i
+$(BUILD)/application.o: $(SKETCH) Makefile FORCE
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -include Arduino.h -x c++ -c "$<" -o $@
 
-size: $(ELF)
-	$(SIZE) --mcu=$(MCU) -C $(ELF)
+$(ELF): $(OBJ)
+	$(CXX) -mmcu=$(MCU) -Wl,--gc-sections $^ -o $@
+	avr-size $@
+
+-include $(OBJ:.o=.d)
+
+main.elf: $(ELF)
+	cp $< $@
+
+main.hex: main.elf
+	avr-objcopy -O ihex -R .eeprom $< $@
+
+flash: main.hex
+	avrdude -p $(MCU) -c arduino -P $(PORT) -b $(BAUD) -D -U flash:w:$<:i
+
+size: main.elf
+	avr-size $<
+
+shell:
+	$(MAKE) MODE=shell SKETCH=$(DEFAULT_SKETCH) firmware
 
 clean:
-	rm -f $(ELF) $(HEX)
+	rm -rf build/uno build/shell main.elf main.hex
