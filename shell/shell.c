@@ -15,6 +15,7 @@
 #include "../timer/timer.h"
 #include "drivers/gpio/gpio.h"
 #include "drivers/uart/uart.h"
+#include "../kernel/reboot.h"
 #include "shell.h"
 #include <avr/pgmspace.h>
 #ifdef GOOSE_SHELL
@@ -117,6 +118,7 @@ void cmd_help(void)
     shell_print("sp\r\n");
     shell_print("stack\r\n");
     shell_print("ps\r\n");
+    shell_print("reboot\r\n");
 #ifdef GOOSE_SHELL
     shell_print("ent  (" APP_NAME ", Alt+E to exit)\r\n");
 #endif
@@ -252,6 +254,11 @@ void cmd_ps(void)
     uart_unlock();
 }
 
+void cmd_reboot(void)
+{
+    os_reboot();
+}
+
 int parse_args(char *line, char **argv, int max_args)
 {
     int count = 0;
@@ -335,6 +342,10 @@ void shell_execute(char *cmd)
     else if (strcmp(arg[0], "ps") == 0)
     {
         cmd_ps();
+    }
+    else if (strcmp(arg[0], "reboot") == 0)
+    {
+        cmd_reboot();
     }
     else
     {

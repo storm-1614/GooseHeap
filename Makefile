@@ -21,7 +21,7 @@ CXX = avr-g++
 FLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -g -I. \
         -ffunction-sections -fdata-sections -MMD -MP
 CXXFLAGS = $(FLAGS) -std=gnu++11 -fno-exceptions -fno-rtti
-C_SRC = main.c timer/timer.c task/task.c kernel/port.c kernel/mutex.c kernel/panic.c $(wildcard drivers/*/*.c)
+C_SRC = main.c timer/timer.c task/task.c kernel/port.c kernel/mutex.c kernel/panic.c kernel/reboot.c $(wildcard drivers/*/*.c)
 
 ifeq ($(MODE),shell)
 C_SRC += shell/shell.c application/demo.c
