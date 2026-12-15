@@ -1,5 +1,6 @@
 #include "Arduino.h"
 #include "task/task.h"
+#include "application/esp_bridge/esp_bridge.h"
 #include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
 
@@ -29,6 +30,11 @@ extern "C" void led_strip_loop(void)
     }
 
     lastFrame = now;
+    if (esp_bridge_active())
+    {
+        os_sleep(FRAME_MS);
+        return;
+    }
 
     hueBase += 96;
 

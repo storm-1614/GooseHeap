@@ -10,8 +10,8 @@
 
 #include "kernel/mutex.h"
 
-#define UART_RX_SIZE 64
-#define UART_TX_SIZE 64
+#define UART_RX_SIZE 32
+#define UART_TX_SIZE 32
 
 #ifdef __cplusplus
 extern "C" {

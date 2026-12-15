@@ -173,9 +173,11 @@ void idle_task_func(void)
 
 __attribute__((noinline)) void schedule_next(void)
 {
+    uint8_t next = current_task_index;
     for (uint8_t n = 0; n < task_count; n++)
     {
-        uint8_t next = (current_task_index + 1 + n) % task_count;
+        if (++next >= task_count)
+            next = 0;
         Task *candidate = task_table[next];
 
         if (candidate == &idle_task)
@@ -184,7 +186,7 @@ __attribute__((noinline)) void schedule_next(void)
         if (candidate->state == TASK_READY)
         {
             current_task_index = next;
-            current_task = task_table[next];
+            current_task = candidate;
             return;
         }
     }

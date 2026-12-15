@@ -16,6 +16,7 @@
 #include "drivers/gpio/gpio.h"
 #include "drivers/uart/uart.h"
 #include "../kernel/reboot.h"
+#include "../kernel/mutex.h"
 #include "shell.h"
 #include <avr/pgmspace.h>
 #ifdef GOOSE_SHELL
@@ -28,12 +29,23 @@
 char cmd_buffer[CMD_SIZE];
 uint8_t cmd_index = 0;
 
+static ShellWriteFn remote_writer = 0;
+static Mutex shell_mutex = MUTEX_INIT;
+
+static void shell_putc(char c)
+{
+    if (remote_writer)
+        remote_writer((uint8_t)c);
+    else
+        uart_putc(c);
+}
+
 // 提示字符串放在 Flash，给其他任务留出 SRAM。
 static void shell_print_flash(PGM_P text)
 {
     char c;
     while ((c = pgm_read_byte(text++)))
-        uart_putc(c);
+        shell_putc(c);
 }
 #define shell_print(text) shell_print_flash(PSTR(text))
 
@@ -47,7 +59,7 @@ static void shell_pad_to(uint8_t used, uint8_t width)
 {
     while (used < width)
     {
-        uart_putc(' ');
+        shell_putc(' ');
         used++;
     }
 }
@@ -58,11 +70,11 @@ static void shell_print_ram_field(const char *s, uint8_t width)
     uint8_t used = 0;
     while (*s)
     {
-        uart_putc(*s++);
+        shell_putc(*s++);
         used++;
     }
     if (used >= width)
-        uart_putc(' ');
+        shell_putc(' ');
     else
         shell_pad_to(used, width);
 }
@@ -74,13 +86,41 @@ static void shell_print_flash_field(PGM_P s, uint8_t width)
     char c;
     while ((c = pgm_read_byte(s++)))
     {
-        uart_putc(c);
+        shell_putc(c);
         used++;
     }
     if (used >= width)
-        uart_putc(' ');
+        shell_putc(' ');
     else
         shell_pad_to(used, width);
+}
+
+static void shell_put_u32(uint32_t n)
+{
+    char buf[10];
+    uint8_t i = 0;
+    if (n == 0)
+    {
+        shell_putc('0');
+        return;
+    }
+    while (n > 0)
+    {
+        buf[i++] = (char)((n % 10) + '0');
+        n /= 10;
+    }
+    while (i > 0)
+        shell_putc(buf[--i]);
+}
+
+static void shell_put_hex16(uint16_t n)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    shell_print("0x");
+    shell_putc(hex[(n >> 12) & 0xF]);
+    shell_putc(hex[(n >> 8) & 0xF]);
+    shell_putc(hex[(n >> 4) & 0xF]);
+    shell_putc(hex[n & 0xF]);
 }
 
 /* 左对齐打印无符号整数并补空格。 */
@@ -93,9 +133,9 @@ static void shell_print_u32_field(uint32_t n, uint8_t width)
         v /= 10;
         used++;
     }
-    uart_put_u32(n);
+    shell_put_u32(n);
     if (used >= width)
-        uart_putc(' ');
+        shell_putc(' ');
     else
         shell_pad_to(used, width);
 }
@@ -153,7 +193,7 @@ void cmd_tick(void)
 {
     uint32_t snapshot = timer_millis();
     shell_print("tick = ");
-    uart_put_u32(snapshot);
+    shell_put_u32(snapshot);
     shell_print("\r\n");
 }
 
@@ -161,7 +201,7 @@ void cmd_uptime(void)
 {
     uint32_t snapshot = timer_millis();
     shell_print("uptime = ");
-    uart_put_u32(snapshot);
+    shell_put_u32(snapshot);
     shell_print(" ms\r\n");
 }
 
@@ -170,7 +210,7 @@ void cmd_sp(void)
     uint16_t sp = SP;
 
     shell_print("SP = ");
-    uart_put_hex16(sp);
+    shell_put_hex16(sp);
     shell_print("\r\n");
 }
 
@@ -179,7 +219,7 @@ __attribute__((noinline)) void bar(void)
     uint16_t sp = SP;
 
     shell_print("bar:   ");
-    uart_put_hex16(sp);
+    shell_put_hex16(sp);
     shell_print("\r\n");
 }
 
@@ -188,7 +228,7 @@ __attribute__((noinline)) void foo(void)
     uint16_t sp = SP;
 
     shell_print("foo:   ");
-    uart_put_hex16(sp);
+    shell_put_hex16(sp);
     shell_print("\r\n");
 
     bar();
@@ -201,7 +241,7 @@ void cmd_stack(void)
     uint16_t sp = SP;
 
     shell_print("cmd:  ");
-    uart_put_hex16(sp);
+    shell_put_hex16(sp);
     shell_print("\r\n");
 
     foo();
@@ -211,7 +251,9 @@ void cmd_stack(void)
 
 void cmd_ps(void)
 {
-    uart_lock();
+    uint8_t remote = remote_writer != 0;
+    if (!remote)
+        uart_lock();
     shell_print_flash_field(PSTR("NAME"), PS_NAME_W);
     shell_print_flash_field(PSTR("STATE"), PS_STATE_W);
     shell_print_flash_field(PSTR("REMAIN"), PS_REMAIN_W);
@@ -248,10 +290,11 @@ void cmd_ps(void)
             shell_print_flash_field(PSTR("FAIL"), PS_STATE_W);
         }
         shell_print_u32_field(remaining, PS_REMAIN_W);
-        uart_put_hex16(snapshot.sp);
+        shell_put_hex16(snapshot.sp);
         shell_print("\r\n");
     }
-    uart_unlock();
+    if (!remote)
+        uart_unlock();
 }
 
 void cmd_reboot(void)
@@ -297,60 +340,90 @@ int parse_args(char *line, char **argv, int max_args)
     return count;
 }
 
-// 解析命令并执行
-void shell_execute(char *cmd)
+// 解析命令并执行，返回是否识别到命令
+static uint8_t shell_execute_internal(char *cmd)
 {
     char *arg[MAX_ARG_SIZE];
     uint8_t argc = parse_args(cmd, arg, MAX_ARG_SIZE);
 
     if (argc == 0)
     {
-        return;
+        return 0;
     }
 
     if (strcmp(arg[0], "help") == 0)
     {
         cmd_help();
+        return 1;
     }
 #ifdef GOOSE_SHELL
     else if (strcmp(arg[0], "ent") == 0)
     {
+        if (remote_writer)
+        {
+            shell_print("ent is only available on USB serial\r\n");
+            return 0;
+        }
         shell_print("[" APP_NAME "] Alt+E to exit\r\n");
         console_enter();
+        return 1;
     }
 #endif
     else if (strcmp(arg[0], "led") == 0)
     {
         cmd_led(argc - 1, arg + 1);
+        return 1;
     }
     else if (strcmp(arg[0], "tick") == 0)
     {
         cmd_tick();
+        return 1;
     }
     else if (strcmp(arg[0], "uptime") == 0)
     {
         cmd_uptime();
+        return 1;
     }
     else if (strcmp(arg[0], "sp") == 0)
     {
         cmd_sp();
+        return 1;
     }
     else if (strcmp(arg[0], "stack") == 0)
     {
         cmd_stack();
+        return 1;
     }
     else if (strcmp(arg[0], "ps") == 0)
     {
         cmd_ps();
+        return 1;
     }
     else if (strcmp(arg[0], "reboot") == 0)
     {
         cmd_reboot();
+        return 1;
     }
     else
     {
         shell_print("unknown command\r\n");
+        return 0;
     }
+}
+
+void shell_execute(char *cmd)
+{
+    (void)shell_execute_internal(cmd);
+}
+
+uint8_t shell_execute_remote(char *cmd, ShellWriteFn writer)
+{
+    mutex_lock(&shell_mutex);
+    remote_writer = writer;
+    uint8_t ok = shell_execute_internal(cmd);
+    remote_writer = 0;
+    mutex_unlock(&shell_mutex);
+    return ok;
 }
 
 // 处理输入
@@ -387,7 +460,7 @@ void shell_input(char c)
         {
             cmd_buffer[cmd_index] = c;
             cmd_index++;
-            uart_putc(c);
+            shell_putc(c);
         }
     }
 }
@@ -408,7 +481,9 @@ void shell_task_func(void)
                 continue;
             }
 #endif
+            mutex_lock(&shell_mutex);
             shell_input(c);
+            mutex_unlock(&shell_mutex);
         }
         else
             os_sleep(2);

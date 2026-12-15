@@ -4,6 +4,7 @@
 #include <Adafruit_NeoPixel.h>
 #include <Adafruit_APDS9960.h>
 #include <DFRobotDFPlayerMini.h>
+#include "application/esp_bridge/esp_bridge.h"
 
 /* ============ ① 引脚：按你的实际接线核对 ============ */
 #define PIN_LED      5
@@ -18,11 +19,16 @@
 // 当前只用 D8 灯带（由 led_strip 任务驱动），关闭 EchoNest 的 D5 灯带输出。
 #define ECHO_LED_ENABLED 0
 
+// D2/D3 现在给 ESP8266 交互任务使用，SU-03T 暂时关闭。
+#define ECHO_SU_ENABLED 0
+
 #define DARK_WHEN_LOW  0    // 遮光后读数变小时设为 1
 #define DARK_TH        450
 #define DARK_HYST      70
 
+#if ECHO_SU_ENABLED
 SoftwareSerial su(PIN_SU_RX, PIN_SU_TX);
+#endif
 SoftwareSerial df(PIN_DF_RX, PIN_DF_TX);
 #if ECHO_LED_ENABLED
 Adafruit_NeoPixel strip(LED_COUNT, PIN_LED, NEO_GRB + NEO_KHZ800);
@@ -162,8 +168,25 @@ void updateGesture() {
   else if (g == APDS9960_DOWN) setVolume(volume - 2);
 }
 
+static uint8_t echo_esp_command(const char *line) {
+  if (!line || !line[0] || line[1] != '\0') return 0;
+  uint8_t c = (uint8_t)line[0];
+  switch (c) {
+    case 'a': case 'b': case 'c': case 'd':
+    case 'e': case 'f': case 'g':
+    case 'l': case 'r': case 'i': case '?':
+      handleCommand(c);
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 void setup() {
+  esp_bridge_set_handler(echo_esp_command);
+#if ECHO_SU_ENABLED
   su.begin(9600);
+#endif
   df.begin(9600);
 #if ECHO_LED_ENABLED
   strip.begin(); strip.setBrightness(0); strip.clear(); strip.show();
@@ -182,7 +205,9 @@ void setup() {
 }
 
 void loop() {
+#if ECHO_SU_ENABLED
   while (su.available()) handleCommand(su.read());
+#endif
   // 每轮只处理一条调试命令，避免连续输入拖住传感器和灯带。
   if (Serial.available()) handleCommand(Serial.read());
   updateLight();

@@ -1,5 +1,6 @@
 #include "ws2812.h"
 #include "../gpio/gpio.h"
+#include "../soft_uart/soft_uart.h"
 #include <avr/io.h>
 #include <util/atomic.h>
 #include <util/delay.h>
@@ -76,5 +77,6 @@ void ws2812_show(uint8_t pin, const uint8_t *pixels, uint8_t count)
             WS2812_SEND_ASM(_SFR_IO_ADDR(PORTD));
         else
             WS2812_SEND_ASM(_SFR_IO_ADDR(PORTB));
+        soft_uart_abort_rx();
     }
 }

@@ -2,7 +2,6 @@
 
 #include <stdint.h>
 
-// Uno 16 MHz、9600 波特、8N1。PORTB 和 PORTD 各支持一路接收。
 class SoftUart {
 public:
     SoftUart(uint8_t rx, uint8_t tx) : rxPin(rx), txPin(tx) {}
@@ -12,12 +11,18 @@ public:
     int read();
     uint8_t write(uint8_t data);
     void receiveEdge();
+    uint8_t sampleRx() const;
+    void pushByte(uint8_t data);
 
 private:
     void enqueue(uint8_t data);
     uint8_t rxPin, txPin;
     bool started = false;
-    static const uint8_t capacity = 16;
+    uint8_t halfBitOcr = 12;
+    uint16_t bitUs = 104;
+    static const uint8_t capacity = 8;
     volatile uint8_t buffer[capacity];
     volatile uint8_t head = 0, tail = 0;
 };
+
+extern "C" void soft_uart_abort_rx(void);

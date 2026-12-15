@@ -32,7 +32,7 @@ FLAGS += -Iarduino -Iarduino/core -Ilibraries -DGOOSE_ARDUINO -DAPP_NAME='"$(APP
          -DARDUINO=10819 -DARDUINO_ARCH_AVR -DARDUINO_AVR_UNO
 C_SRC += $(wildcard arduino/*.c arduino/core/*.c)
 ASM_OBJ = $(BUILD)/arduino/core/wiring_pulse_asm.o
-CPP_SRC = $(wildcard drivers/*/*.cpp arduino/*.cpp arduino/core/*.cpp libraries/*.cpp) application/led_strip/led_strip.cpp
+CPP_SRC = $(wildcard drivers/*/*.cpp arduino/*.cpp arduino/core/*.cpp libraries/*.cpp) application/led_strip/led_strip.cpp application/esp_bridge/esp_bridge.cpp
 ifeq ($(suffix $(SKETCH)),.ino)
 INO_OBJ = $(BUILD)/application.o
 else
