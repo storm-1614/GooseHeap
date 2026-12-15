@@ -1,16 +1,25 @@
 #include "Arduino.h"
+#include "runtime.h"
+#include "HardwareSerial.h"
 
 void initVariant() __attribute__((weak));
-void initVariant() {}
-int atexit(void (*)()) { return 0; }
+void initVariant()
+{
+}
+int atexit(void (*)())
+{
+    return 0;
+}
 
-// C 内核只需要知道这个任务入口。setup 和 loop 由应用提供。
-extern "C" void arduino_task(void)
+extern "C" void arduino_task_init(void)
 {
     initVariant();
     setup();
-    for (;;) {
-        loop();
-        if (serialEventRun) serialEventRun();
-    }
+}
+
+extern "C" void arduino_task_loop(void)
+{
+    loop();
+    if (serialEventRun)
+        serialEventRun();
 }

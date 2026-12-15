@@ -21,6 +21,24 @@ static void stack_push(uint8_t **sp, uint8_t value)
     (*sp)--;      // SP 向低地址移动
 }
 
+static void task_trampoline(void)
+{
+    Task *self = current_task;
+
+    if (self->init)
+    {
+        self->init();
+    }
+
+    for (;;)
+    {
+        if (self->loop)
+            self->loop();
+
+        os_yield();
+    }
+}
+
 /* 初始化任务
  * 伪造初始上下文：
  * r0
@@ -28,12 +46,12 @@ static void stack_push(uint8_t **sp, uint8_t value)
  * r1
  * r2-r31
  */
-void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size, void (*entry)(void))
+void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size, TaskHook init, TaskHook loop)
 {
     uint8_t *sp = &stack[stack_size - 1];
 
     // 函数入口地址
-    uint16_t pc = (uint16_t)entry;
+    uint16_t pc = (uint16_t)task_trampoline;
 
     stack_push(&sp, pc & 0xFF); // PC 低字节
     stack_push(&sp, pc >> 8);   // PC 高字节
@@ -52,6 +70,8 @@ void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size
     task->name = name;        // 任务名
     task->state = TASK_READY; // 任务状态
     task->wake_tick = 0;      // 唤醒时间
+    task->init = init;
+    task->loop = loop;
 
     if (task_count < MAX_TASK)
     {

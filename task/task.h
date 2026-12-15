@@ -94,6 +94,8 @@
 
 #define TASK_STACK_SIZE 192
 
+typedef void (*TaskHook)(void);
+
 // 任务状态
 typedef enum
 {
@@ -111,13 +113,15 @@ typedef struct
     const char *name;   // 任务名称
     TaskState state;    // 任务状态
     uint32_t wake_tick; // 唤醒时间
+    TaskHook init;
+    TaskHook loop;
 } Task;
 
 extern Task *current_task;
 extern Task idle_task;
 extern uint8_t idle_task_stack[TASK_STACK_SIZE];
 
-void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size, void (*entry)(void));
+void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size, TaskHook init, TaskHook loop);
 __attribute__((naked, noreturn)) void os_start_first(void);
 __attribute__((naked, noinline)) void os_switch_blocked(void);
 __attribute__((noinline)) void schedule_next(void);
