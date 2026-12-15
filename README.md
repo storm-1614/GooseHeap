@@ -50,6 +50,8 @@ Windows 下感觉很麻烦，没探索。
     * 可用的抢占式调度
     * os_sleep
     * 实现 ps 指令，查看所有任务状态
+    * 任务 init, loop 钩子
+    * trapoline 实现 Task 生命周期部分
 
 - Arduino API
     - 运行入口
