@@ -136,7 +136,7 @@ void os_sleep(uint32_t ms)
     cli();
 
     current_task->wake_tick = tick + ms;
-    current_task->state = TASK_BLOCKED;
+    current_task->state = TASK_SLEEPING;
 
     os_switch_blocked();
 
@@ -185,7 +185,7 @@ void task_wake_expired(uint32_t now)
     {
         Task *task = task_table[i];
 
-        if (task->state == TASK_BLOCKED && (int32_t)(now - task->wake_tick) >= 0)
+        if (task->state == TASK_SLEEPING && (int32_t)(now - task->wake_tick) >= 0)
         {
             task->state = TASK_READY;
         }
@@ -212,7 +212,7 @@ BOOL task_get_snapshot(uint8_t idx, Task *snapshot, BOOL *running, uint32_t *rem
 
         *remaining = 0;
 
-        if (snapshot->state == TASK_BLOCKED)
+        if (snapshot->state == TASK_SLEEPING)
         {
             int32_t diff = (int32_t)(snapshot->wake_tick - tick);
             if (diff > 0)
@@ -222,4 +222,23 @@ BOOL task_get_snapshot(uint8_t idx, Task *snapshot, BOOL *running, uint32_t *rem
         }
     }
     return TRUE;
+}
+
+uint8_t task_get_current_index(void)
+{
+    return current_task_index;
+}
+
+BOOL task_is_idle()
+{
+    return (current_task == &idle_task) ? TRUE : FALSE;
+}
+
+// 唤醒任务
+void task_wake_by_index(uint8_t idx)
+{
+    if (idx < task_count && task_table[idx]->state == TASK_WAITING)
+    {
+        task_table[idx]->state = TASK_READY;
+    }
 }

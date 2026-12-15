@@ -21,12 +21,13 @@ CXX = avr-g++
 FLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -g -I. \
         -ffunction-sections -fdata-sections -MMD -MP
 CXXFLAGS = $(FLAGS) -std=gnu++11 -fno-exceptions -fno-rtti
-C_SRC = main.c timer/timer.c task/task.c kernel/port.c $(wildcard drivers/*/*.c)
+C_SRC = main.c timer/timer.c task/task.c kernel/port.c kernel/mutex.c kernel/panic.c $(wildcard drivers/*/*.c)
 
 ifeq ($(MODE),shell)
 C_SRC += shell/shell.c application/demo.c
 else
-APP_NAME = $(basename $(notdir $(SKETCH)))
+#APP_NAME = $(basename $(notdir $(SKETCH)))
+APP_NAME = ent
 FLAGS += -Iarduino -Iarduino/core -Ilibraries -DGOOSE_ARDUINO -DAPP_NAME='"$(APP_NAME)"' \
          -DARDUINO=10819 -DARDUINO_ARCH_AVR -DARDUINO_AVR_UNO
 C_SRC += $(wildcard arduino/*.c arduino/core/*.c)

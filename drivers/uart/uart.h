@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include "include/bool.h"
 
+#include "kernel/mutex.h"
+
 #define UART_RX_SIZE 64
 #define UART_TX_SIZE 64
 
@@ -31,6 +33,9 @@ void uart_puts(const char *s);
 void uart_put_u32(uint32_t n);
 void uart_put_hex_digit(uint8_t n);
 void uart_put_hex16(uint16_t n);
+
+void uart_lock(void);
+void uart_unlock(void);
 
 #ifdef __cplusplus
 }

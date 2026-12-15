@@ -98,7 +98,8 @@
 typedef enum
 {
     TASK_READY,
-    TASK_BLOCKED
+    TASK_WAITING,
+    TASK_SLEEPING
 } TaskState;
 
 /* 任务结构体
@@ -118,6 +119,7 @@ extern uint8_t idle_task_stack[TASK_STACK_SIZE];
 
 void task_init(Task *task, const char *name, uint8_t *stack, uint16_t stack_size, void (*entry)(void));
 __attribute__((naked, noreturn)) void os_start_first(void);
+__attribute__((naked, noinline)) void os_switch_blocked(void);
 __attribute__((noinline)) void schedule_next(void);
 __attribute__((naked, noinline)) void os_yield(void);
 void idle_task_func(void);
@@ -127,5 +129,9 @@ void task_wake_expired(uint32_t now);
 void os_sleep(uint32_t ms);
 
 BOOL task_get_snapshot(uint8_t idx, Task *snapshot, BOOL *running, uint32_t *remaining);
+uint8_t task_get_current_index(void);
+
+BOOL task_is_idle(void);
+void task_wake_by_index(uint8_t idx);
 
 #endif

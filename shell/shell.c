@@ -13,10 +13,10 @@
 
 #include "../task/task.h"
 #include "../timer/timer.h"
-#include "drivers/uart/uart.h"
 #include "drivers/gpio/gpio.h"
-#include <avr/pgmspace.h>
+#include "drivers/uart/uart.h"
 #include "shell.h"
+#include <avr/pgmspace.h>
 #ifdef GOOSE_SHELL
 #include "console/console.h"
 #endif
@@ -35,6 +35,69 @@ static void shell_print_flash(PGM_P text)
         uart_putc(c);
 }
 #define shell_print(text) shell_print_flash(PSTR(text))
+
+/* ps 用定宽字段
+ */
+#define PS_NAME_W 10
+#define PS_STATE_W 11
+#define PS_REMAIN_W 8
+
+static void shell_pad_to(uint8_t used, uint8_t width)
+{
+    while (used < width)
+    {
+        uart_putc(' ');
+        used++;
+    }
+}
+
+/* 左对齐打印 RAM 字符串并补空格；超宽时至少留一个分隔空格。 */
+static void shell_print_ram_field(const char *s, uint8_t width)
+{
+    uint8_t used = 0;
+    while (*s)
+    {
+        uart_putc(*s++);
+        used++;
+    }
+    if (used >= width)
+        uart_putc(' ');
+    else
+        shell_pad_to(used, width);
+}
+
+/* 同上，但字符串在 Flash。 */
+static void shell_print_flash_field(PGM_P s, uint8_t width)
+{
+    uint8_t used = 0;
+    char c;
+    while ((c = pgm_read_byte(s++)))
+    {
+        uart_putc(c);
+        used++;
+    }
+    if (used >= width)
+        uart_putc(' ');
+    else
+        shell_pad_to(used, width);
+}
+
+/* 左对齐打印无符号整数并补空格。 */
+static void shell_print_u32_field(uint32_t n, uint8_t width)
+{
+    uint8_t used = 1;
+    uint32_t v = n;
+    while (v >= 10)
+    {
+        v /= 10;
+        used++;
+    }
+    uart_put_u32(n);
+    if (used >= width)
+        uart_putc(' ');
+    else
+        shell_pad_to(used, width);
+}
 
 void shell_init()
 {
@@ -146,7 +209,11 @@ void cmd_stack(void)
 
 void cmd_ps(void)
 {
-    shell_print("NAME\tSTATE\tREMAIN\tSP\r\n");
+    uart_lock();
+    shell_print_flash_field(PSTR("NAME"), PS_NAME_W);
+    shell_print_flash_field(PSTR("STATE"), PS_STATE_W);
+    shell_print_flash_field(PSTR("REMAIN"), PS_REMAIN_W);
+    shell_print("SP\r\n");
     for (uint8_t i = 0; i < MAX_TASK; i++)
     {
         Task snapshot;
@@ -157,29 +224,32 @@ void cmd_ps(void)
             break;
         }
 
-        uart_puts(snapshot.name);
-        uart_putc('\t');
+        shell_print_ram_field(snapshot.name, PS_NAME_W);
         if (running)
         {
-            shell_print("RUNNING\t");
+            shell_print_flash_field(PSTR("RUNNING"), PS_STATE_W);
         }
         else if (snapshot.state == TASK_READY)
         {
-            shell_print("READY\t");
+            shell_print_flash_field(PSTR("READY"), PS_STATE_W);
         }
-        else if (snapshot.state == TASK_BLOCKED)
+        else if (snapshot.state == TASK_SLEEPING)
         {
-            shell_print("BLOCKED\t");
+            shell_print_flash_field(PSTR("SLEEPING"), PS_STATE_W);
+        }
+        else if (snapshot.state == TASK_WAITING)
+        {
+            shell_print_flash_field(PSTR("WAITING"), PS_STATE_W);
         }
         else
         {
-            shell_print("FAIL\t");
+            shell_print_flash_field(PSTR("FAIL"), PS_STATE_W);
         }
-        uart_put_u32(remaining);
-        uart_putc('\t');
+        shell_print_u32_field(remaining, PS_REMAIN_W);
         uart_put_hex16(snapshot.sp);
         shell_print("\r\n");
     }
+    uart_unlock();
 }
 
 int parse_args(char *line, char **argv, int max_args)
@@ -292,7 +362,8 @@ void shell_input(char c)
 
         cmd_index = 0;
 #ifdef GOOSE_SHELL
-        if (console_attached()) return;
+        if (console_attached())
+            return;
 #endif
         shell_print("> ");
     }

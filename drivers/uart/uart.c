@@ -11,10 +11,22 @@
 static volatile char rx_buffer[UART_RX_SIZE], tx_buffer[UART_TX_SIZE];
 static volatile uint8_t rx_head, rx_tail, tx_head, tx_tail;
 static volatile BOOL written;
+static Mutex uart_mutex = MUTEX_INIT;
+
+void uart_lock(void)
+{
+    mutex_lock(&uart_mutex);
+}
+
+void uart_unlock(void)
+{
+    mutex_unlock(&uart_mutex);
+}
 
 void uart_begin(uint32_t baud, uint8_t config)
 {
-    if (!baud || baud > F_CPU / 8) return;
+    if (!baud || baud > F_CPU / 8)
+        return;
     // Uno 优先使用双速模式，57600 与 Arduino 引导程序保持兼容。
     uint32_t divisor = (F_CPU / 4 / baud - 1) / 2;
     uint8_t speed = _BV(U2X0);
@@ -23,7 +35,8 @@ void uart_begin(uint32_t baud, uint8_t config)
         speed = 0;
         divisor = (F_CPU / 8 / baud - 1) / 2;
     }
-    if (divisor > 4095) return;
+    if (divisor > 4095)
+        return;
     ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
     {
         UCSR0A = speed;
@@ -85,7 +98,8 @@ static void transmit_next(void)
         UCSR0A = (UCSR0A & _BV(U2X0)) | _BV(TXC0);
         tx_tail = (tx_tail + 1) % UART_TX_SIZE;
     }
-    if (tx_head == tx_tail) UCSR0B &= ~_BV(UDRIE0);
+    if (tx_head == tx_tail)
+        UCSR0B &= ~_BV(UDRIE0);
 }
 
 static void poll_if_masked(void)
@@ -96,9 +110,12 @@ static void poll_if_masked(void)
 
 void uart_flush(void)
 {
-    while (tx_head != tx_tail) poll_if_masked();
-    if (!written) return;
-    while (bit_is_clear(UCSR0A, TXC0)) poll_if_masked();
+    while (tx_head != tx_tail)
+        poll_if_masked();
+    if (!written)
+        return;
+    while (bit_is_clear(UCSR0A, TXC0))
+        poll_if_masked();
 }
 
 // 丢弃软件队列，已进入硬件移位寄存器的字节仍会发完。
@@ -203,7 +220,8 @@ ISR(USART_RX_vect)
 {
     uint8_t status = UCSR0A;
     char c = UDR0;
-    if (status & _BV(UPE0)) return;
+    if (status & _BV(UPE0))
+        return;
 
     uint8_t next = (rx_head + 1) % UART_RX_SIZE;
 
