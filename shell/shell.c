@@ -16,6 +16,7 @@
 #include "drivers/gpio/gpio.h"
 #include "drivers/uart/uart.h"
 #include "../kernel/reboot.h"
+#include "../application/esp_bridge/esp_bridge.h"
 #include "../kernel/mutex.h"
 #include "shell.h"
 #include <avr/pgmspace.h>
@@ -30,6 +31,7 @@ char cmd_buffer[CMD_SIZE];
 uint8_t cmd_index = 0;
 
 static ShellWriteFn remote_writer = 0;
+static ShellAppHandler app_handler = 0;
 static Mutex shell_mutex = MUTEX_INIT;
 
 static void shell_putc(char c)
@@ -406,9 +408,16 @@ static uint8_t shell_execute_internal(char *cmd)
     }
     else
     {
+        if (app_handler && app_handler(arg[0]))
+            return 1;
         shell_print("unknown command\r\n");
         return 0;
     }
+}
+
+void shell_set_app_handler(ShellAppHandler handler)
+{
+    app_handler = handler;
 }
 
 void shell_execute(char *cmd)
@@ -473,6 +482,7 @@ void shell_task_func(void)
 
         if (uart_try_getc(&c))
         {
+            esp_bridge_mark_activity();
 #ifdef GOOSE_SHELL
             if (console_attached())
             {

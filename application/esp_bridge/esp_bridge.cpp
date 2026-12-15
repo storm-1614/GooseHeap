@@ -51,6 +51,12 @@ extern "C" uint8_t esp_bridge_active(void)
     return (uint32_t)(timer_millis() - last_activity_ms) < ESP_ACTIVE_MS;
 }
 
+extern "C" void esp_bridge_mark_activity(void)
+{
+    seen_activity = 1;
+    last_activity_ms = timer_millis();
+}
+
 extern "C" void esp_bridge_init(void)
 {
     esp.begin(4800);

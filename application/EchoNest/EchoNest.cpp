@@ -5,6 +5,7 @@
 #include <Adafruit_APDS9960.h>
 #include <DFRobotDFPlayerMini.h>
 #include "application/esp_bridge/esp_bridge.h"
+#include "shell/shell.h"
 
 /* ============ ① 引脚：按你的实际接线核对 ============ */
 #define PIN_LED      5
@@ -95,7 +96,7 @@ void musicOff() {
 void setVolume(int v) {
   volume = (uint8_t)constrain(v, 0, 30);
   if (hasPlayer) player.volume(volume);
-  if (Serial) { Serial.print(F("vol=")); Serial.println(volume); }
+  Serial.print(F("vol=")); Serial.println(volume);
 }
 
 void applyState() {
@@ -104,7 +105,7 @@ void applyState() {
   active = want;
   if (active) musicOn();
   else musicOff();
-  if (Serial) Serial.println(active ? F("-> ON") : F("-> OFF"));
+  Serial.println(active ? F("-> ON") : F("-> OFF"));
 }
 
 void handleCommand(uint8_t c) {
@@ -132,7 +133,8 @@ void handleCommand(uint8_t c) {
       return;
     default: return;
   }
-  if (Serial) { Serial.print(F("cmd 0x")); Serial.println(c, HEX); }
+  applyState();
+  Serial.print(F("cmd 0x")); Serial.println(c, HEX);
 }
 
 void updateLight() {
@@ -184,6 +186,7 @@ static uint8_t echo_esp_command(const char *line) {
 
 void setup() {
   esp_bridge_set_handler(echo_esp_command);
+  shell_set_app_handler(echo_esp_command);
 #if ECHO_SU_ENABLED
   su.begin(9600);
 #endif

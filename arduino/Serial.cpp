@@ -29,6 +29,7 @@ HardwareSerial Serial;
 
 #ifdef GOOSE_SHELL
 #include "console/console.h"
+#include "drivers/uart/uart.h"
 
 // 共享串口的波特率和生命周期由系统管理。
 void HardwareSerial::begin(unsigned long, uint8_t) {}
@@ -39,7 +40,13 @@ int HardwareSerial::available() { return console_available(); }
 int HardwareSerial::availableForWrite() { return console_attached() ? uart_available_for_write() : 0; }
 int HardwareSerial::peek() { return console_peek(); }
 int HardwareSerial::read() { return console_read(); }
-size_t HardwareSerial::write(uint8_t c) { return console_write(c); }
+size_t HardwareSerial::write(uint8_t c)
+{
+    if (console_attached())
+        return console_write(c) ? 1 : 0;
+    uart_putc((char)c);
+    return 1;
+}
 #else
 HardwareSerial::operator bool() { return true; }
 void HardwareSerial::begin(unsigned long baud, uint8_t config)
