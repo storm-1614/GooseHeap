@@ -15,13 +15,18 @@
 #define LED_COUNT    30
 #define BRIGHTNESS   90
 
+// 当前只用 D8 灯带（由 led_strip 任务驱动），关闭 EchoNest 的 D5 灯带输出。
+#define ECHO_LED_ENABLED 0
+
 #define DARK_WHEN_LOW  0    // 遮光后读数变小时设为 1
 #define DARK_TH        450
 #define DARK_HYST      70
 
 SoftwareSerial su(PIN_SU_RX, PIN_SU_TX);
 SoftwareSerial df(PIN_DF_RX, PIN_DF_TX);
+#if ECHO_LED_ENABLED
 Adafruit_NeoPixel strip(LED_COUNT, PIN_LED, NEO_GRB + NEO_KHZ800);
+#endif
 DFRobotDFPlayerMini player;
 Adafruit_APDS9960 apds;
 
@@ -56,6 +61,9 @@ void printLightLine() {
 }
 
 void renderLED() {
+#if !ECHO_LED_ENABLED
+  return;
+#else
   if (millis() - tLed < 16) return;
   tLed = millis();
   uint8_t target = active ? BRIGHTNESS : 0;
@@ -64,6 +72,7 @@ void renderLED() {
   strip.setBrightness(fade);
   for (int i = 0; i < LED_COUNT; i++) strip.setPixelColor(i, COLORS[colorIdx]);
   strip.show();
+#endif
 }
 
 void musicOn() {
@@ -156,7 +165,9 @@ void updateGesture() {
 void setup() {
   su.begin(9600);
   df.begin(9600);
+#if ECHO_LED_ENABLED
   strip.begin(); strip.setBrightness(0); strip.clear(); strip.show();
+#endif
   Wire.begin();
 
   hasPlayer = player.begin(df, false, false);

@@ -21,7 +21,7 @@ CXX = avr-g++
 FLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -g -I. \
         -ffunction-sections -fdata-sections -MMD -MP
 CXXFLAGS = $(FLAGS) -std=gnu++11 -fno-exceptions -fno-rtti
-C_SRC = main.c timer/timer.c task/task.c kernel/port.c kernel/mutex.c kernel/panic.c kernel/reboot.c $(wildcard drivers/*/*.c)
+C_SRC = main.c timer/timer.c task/task.c kernel/port.c kernel/mutex.c kernel/panic.c kernel/reboot.c  $(wildcard drivers/*/*.c)
 
 ifeq ($(MODE),shell)
 C_SRC += shell/shell.c application/demo.c
@@ -32,7 +32,7 @@ FLAGS += -Iarduino -Iarduino/core -Ilibraries -DGOOSE_ARDUINO -DAPP_NAME='"$(APP
          -DARDUINO=10819 -DARDUINO_ARCH_AVR -DARDUINO_AVR_UNO
 C_SRC += $(wildcard arduino/*.c arduino/core/*.c)
 ASM_OBJ = $(BUILD)/arduino/core/wiring_pulse_asm.o
-CPP_SRC = $(wildcard drivers/*/*.cpp arduino/*.cpp arduino/core/*.cpp libraries/*.cpp)
+CPP_SRC = $(wildcard drivers/*/*.cpp arduino/*.cpp arduino/core/*.cpp libraries/*.cpp) application/led_strip/led_strip.cpp
 ifeq ($(suffix $(SKETCH)),.ino)
 INO_OBJ = $(BUILD)/application.o
 else

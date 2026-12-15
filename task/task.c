@@ -12,7 +12,7 @@ static uint8_t current_task_index = 0;
 
 Task *current_task;
 Task idle_task;
-uint8_t idle_task_stack[TASK_STACK_SIZE];
+uint8_t idle_task_stack[IDLE_TASK_STACK_SIZE];
 
 // 入栈
 static void stack_push(uint8_t **sp, uint8_t value)
